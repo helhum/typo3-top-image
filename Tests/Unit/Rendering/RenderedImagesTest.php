@@ -16,7 +16,7 @@ class RenderedImagesTest extends TestCase
     #[Test]
     public function storedObjectCanBeRetrievedByKey(): void
     {
-        $processedFile = $this->getProcessedFileMock();
+        $processedFile = $this->createProcessedFileStub();
         $renderedImages = new RenderedImages();
         $id = new Identifier(source: new ImageSource([300]), width: 300);
         $subject = $renderedImages->add($id, $processedFile);
@@ -27,7 +27,7 @@ class RenderedImagesTest extends TestCase
     #[Test]
     public function addingValuesDoesNotModifyOriginal(): void
     {
-        $processedFile = $this->getProcessedFileMock();
+        $processedFile = $this->createProcessedFileStub();
         $renderedImages = new RenderedImages();
         $id = new Identifier(source: new ImageSource([300]), width: 300);
         $renderedImages->add($id, $processedFile);
@@ -38,7 +38,7 @@ class RenderedImagesTest extends TestCase
     #[Test]
     public function mergingMergesObjectIntoEmptyStore(): void
     {
-        $processedFile = $this->getProcessedFileMock();
+        $processedFile = $this->createProcessedFileStub();
         $renderedImages = new RenderedImages();
         $key = new Identifier(source: new ImageSource([300]), width: 300);
         $toBeMerged = new Map();
@@ -47,8 +47,8 @@ class RenderedImagesTest extends TestCase
         self::assertSame($processedFile, $renderedImages->get($key));
     }
 
-    private function getProcessedFileMock(): ProcessedFile
+    private function createProcessedFileStub(): ProcessedFile
     {
-        return $this->getMockBuilder(ProcessedFile::class)->disableOriginalConstructor()->getMock();
+        return self::createStub(ProcessedFile::class);
     }
 }

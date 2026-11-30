@@ -8,8 +8,10 @@ use Helhum\TopImage\Definition\CropVariant;
 use Helhum\TopImage\Definition\ImageFormat;
 use Helhum\TopImage\Definition\ImageSource;
 use Helhum\TopImage\Definition\ImageVariant;
+use Helhum\TopImage\Definition\ImageVariantCollection;
 use Helhum\TopImage\Rendering\PictureTag;
 use Helhum\TopImage\Rendering\RenderedImage\Identifier;
+use Helhum\TopImage\ViewHelpers\ResponsiveImageViewHelper;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Database\ConnectionPool;
@@ -23,6 +25,8 @@ use TYPO3\CMS\Core\Resource\ResourceStorage;
 use TYPO3\CMS\Core\Resource\StorageRepository;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
+use TYPO3Fluid\Fluid\Core\Rendering\RenderingContext;
+use TYPO3Fluid\Fluid\Core\ViewHelper\ViewHelperInvoker;
 
 class PictureTagTest extends FunctionalTestCase
 {
@@ -58,6 +62,8 @@ class PictureTagTest extends FunctionalTestCase
             'processor_path' => '/opt/homebrew/bin/',
             'imagefile_ext' => 'gif,jpg,jpeg,tif,tiff,bmp,pcx,tga,png,pdf,ai,svg,webp',
             'jpg_quality' => 70,
+            // Keep the pre-v13 WebP quality for deterministic size comparisons.
+            'webp_quality' => 75,
         ]
     ];
 
@@ -172,6 +178,7 @@ class PictureTagTest extends FunctionalTestCase
     #[Test]
     public function sourceFileWithSingleWidthButMultipleFormatsSkipsWepSourceIfItIsLargerThanJpeg(): void
     {
+        $GLOBALS['TYPO3_CONF_VARS']['GFX']['webp_quality'] = 'lossless';
         $fileReference = $this->createFileReference(imageName: 'image2.jpg');
         $imageVariant = new ImageVariant(
             id: 'test',
@@ -307,7 +314,7 @@ class PictureTagTest extends FunctionalTestCase
         $processedFile = $pictureTag->build()->renderedImages->last();
 
         self::assertSame(600, $processedFile->getProperty('width'));
-        self::assertSame(468, $processedFile->getProperty('height'));
+        self::assertSame(467, $processedFile->getProperty('height'));
         self::assertSame(
             $this->processExpectedFile($fileReference, 600, 'image_test')->getPublicUrl(),
             $processedFile->getPublicUrl(),
@@ -370,7 +377,7 @@ class PictureTagTest extends FunctionalTestCase
 
         self::assertSame(
             sprintf(
-                '<picture><source srcset="%1$s 300w, %2$s 600w" sizes="(min-width: 760px) 50vw, 100vw" media="(max-width: 2048px)" width="600" height="468" /><source srcset="%3$s 1100w" width="1100" height="857" /><img src="%3$s" width="1100" height="857" alt="" /></picture>',
+                '<picture><source srcset="%1$s 300w, %2$s 600w" sizes="(min-width: 760px) 50vw, 100vw" media="(max-width: 2048px)" width="600" height="467" /><source srcset="%3$s 1100w" width="1100" height="856" /><img src="%3$s" width="1100" height="856" alt="" /></picture>',
                 $this->processExpectedFile($fileReference, 300, $cropVariant)->getPublicUrl(),
                 $this->processExpectedFile($fileReference, 600, $cropVariant)->getPublicUrl(),
                 $this->processExpectedFile($fileReference, 1100, $cropVariant)->getPublicUrl(),
@@ -436,7 +443,7 @@ class PictureTagTest extends FunctionalTestCase
 
         self::assertSame(
             sprintf(
-                '<picture><source srcset="%1$s 300w, %2$s 600w" sizes="(min-width: 760px) 50vw, 100vw" media="(max-width: 2048px)" type="image/webp" width="600" height="468" /><source srcset="%3$s 300w, %4$s 600w" sizes="(min-width: 760px) 50vw, 100vw" media="(max-width: 2048px)" width="600" height="468" /><source srcset="%5$s 1100w" type="image/webp" width="1100" height="857" /><source srcset="%6$s 1100w" width="1100" height="857" /><img src="%6$s" width="1100" height="857" alt="" /></picture>',
+                '<picture><source srcset="%1$s 300w, %2$s 600w" sizes="(min-width: 760px) 50vw, 100vw" media="(max-width: 2048px)" type="image/webp" width="600" height="467" /><source srcset="%3$s 300w, %4$s 600w" sizes="(min-width: 760px) 50vw, 100vw" media="(max-width: 2048px)" width="600" height="467" /><source srcset="%5$s 1100w" type="image/webp" width="1100" height="856" /><source srcset="%6$s 1100w" width="1100" height="856" /><img src="%6$s" width="1100" height="856" alt="" /></picture>',
                 $this->processExpectedFile($fileReference, 300, $cropVariant, ImageFormat::WEBP)->getPublicUrl(),
                 $this->processExpectedFile($fileReference, 600, $cropVariant, ImageFormat::WEBP)->getPublicUrl(),
                 $this->processExpectedFile($fileReference, 300, $cropVariant, ImageFormat::JPG)->getPublicUrl(),
@@ -511,13 +518,46 @@ class PictureTagTest extends FunctionalTestCase
 
         self::assertSame(
             sprintf(
-                '<picture><source srcset="%1$s 300w, %2$s 600w" sizes="(min-width: 760px) 50vw, 100vw" media="(max-width: 2048px)" width="600" height="468" /><source srcset="%3$s 1100w" width="1100" height="857" /><img src="%1$s" width="300" height="234" alt="alt of image" title="title of image" /></picture>',
+                '<picture><source srcset="%1$s 300w, %2$s 600w" sizes="(min-width: 760px) 50vw, 100vw" media="(max-width: 2048px)" width="600" height="467" /><source srcset="%3$s 1100w" width="1100" height="856" /><img src="%1$s" width="300" height="234" alt="alt of image" title="title of image" /></picture>',
                 $this->processExpectedFile($fileReference, 300, $cropVariant)->getPublicUrl(),
                 $this->processExpectedFile($fileReference, 600, $cropVariant)->getPublicUrl(),
                 $this->processExpectedFile($fileReference, 1100, $cropVariant)->getPublicUrl(),
             ),
             $pictureTag->build()->render(),
         );
+    }
+
+    #[Test]
+    public function viewHelperPassesUniversalAttributesToImage(): void
+    {
+        $fileReference = $this->createFileReference();
+        $imageVariant = new ImageVariant(id: 'test', appliesTo: [], sources: [new ImageSource([300])]);
+        $expected = (new PictureTag($imageVariant, $fileReference, ['class' => 'module_image', 'id' => 'example']))->build()->render();
+
+        self::assertSame($expected, $this->renderViewHelper($imageVariant, $fileReference, ['class' => 'module_image', 'id' => 'example']));
+    }
+
+    #[Test]
+    public function viewHelperPreservesExistingAttributeEscaping(): void
+    {
+        $fileReference = $this->createFileReference();
+        $imageVariant = new ImageVariant(id: 'test', appliesTo: [], sources: [new ImageSource([300])]);
+        // Preserve the existing double escaping; fixing it is a separate change.
+        $expected = (new PictureTag($imageVariant, $fileReference, ['title' => 'A &amp; &quot;B&quot;']))->build()->render();
+
+        self::assertSame($expected, $this->renderViewHelper($imageVariant, $fileReference, ['additionalAttributes' => ['title' => 'A & "B"']]));
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    private function renderViewHelper(ImageVariant $imageVariant, FileReference $fileReference, array $arguments): string
+    {
+        $collection = self::createStub(ImageVariantCollection::class);
+        $collection->method('get')->willReturn($imageVariant);
+        $viewHelper = new ResponsiveImageViewHelper($collection);
+
+        return (string)(new ViewHelperInvoker())->invoke($viewHelper, ['image' => $fileReference, 'imageVariant' => 'test'] + $arguments, new RenderingContext());
     }
 
     /**

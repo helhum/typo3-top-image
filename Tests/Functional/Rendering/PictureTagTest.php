@@ -10,6 +10,7 @@ use Helhum\TopImage\Definition\ImageSource;
 use Helhum\TopImage\Definition\ImageVariant;
 use Helhum\TopImage\Rendering\PictureTag;
 use Helhum\TopImage\Rendering\RenderedImage\Identifier;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Imaging\ImageManipulation\CropVariantCollection;
@@ -231,6 +232,86 @@ class PictureTagTest extends FunctionalTestCase
         );
         $builtTag = $pictureTag->build();
         self::assertSame(300, $builtTag->renderedImages->get(new Identifier(source: $source, width: 300))->getProperty('width'));
+    }
+
+    /**
+     * @return iterable<string, array{?array<ImageFormat>, ?ImageFormat}>
+     */
+    public static function fallbackFormats(): iterable
+    {
+        yield 'original format' => [null, null];
+        yield 'JPEG target format' => [[ImageFormat::JPG], ImageFormat::JPG];
+    }
+
+    /**
+     * @param ImageFormat[]|null $targetFormats
+     */
+    #[Test]
+    #[DataProvider('fallbackFormats')]
+    public function renderedImagesIncludeExplicitFallbackSource(?array $targetFormats, ?ImageFormat $expectedFormat): void
+    {
+        $fileReference = $this->createFileReference(imageName: 'image1_310.png');
+        $source = new ImageSource(widths: [300]);
+        $fallbackSource = new ImageSource\FallbackSource(width: 200);
+        $pictureTag = new PictureTag(
+            imageVariant: new ImageVariant(
+                id: 'test',
+                appliesTo: [],
+                sources: [$source],
+                fallbackSource: $fallbackSource,
+                targetFormats: $targetFormats,
+            ),
+            fileReference: $fileReference,
+        );
+
+        $builtTag = $pictureTag->build();
+        $processedFile = $builtTag->renderedImages->get(Identifier::fromFallbackSource($fallbackSource));
+
+        self::assertSame(200, $processedFile->getProperty('width'));
+        self::assertSame(
+            $this->processExpectedFile(fileReference: $fileReference, width: 200, format: $expectedFormat)->getPublicUrl(),
+            $processedFile->getPublicUrl(),
+        );
+        self::assertSame(
+            $this->processExpectedFile(fileReference: $fileReference, width: 300, format: $expectedFormat)->getPublicUrl(),
+            $builtTag->renderedImages->get(new Identifier(source: $source, width: 300, format: $expectedFormat))->getPublicUrl(),
+        );
+    }
+
+    #[Test]
+    public function lastRenderedImageIsAutomaticallySelectedFallback(): void
+    {
+        $fileReference = $this->createFileReference();
+        $pictureTag = new PictureTag(
+            imageVariant: new ImageVariant(
+                id: 'test',
+                appliesTo: [],
+                sources: [
+                    new ImageSource(widths: [300]),
+                    new ImageSource(
+                        widths: [600, 1100],
+                        artDirection: new ImageSource\ArtDirection(cropVariant: 'image_test'),
+                    ),
+                ],
+                cropVariants: [
+                    new CropVariant(
+                        id: 'image_test',
+                        title: 'Image Test',
+                        allowedAspectRatios: [new CropVariant\FreeRatio()],
+                    ),
+                ],
+            ),
+            fileReference: $fileReference,
+        );
+
+        $processedFile = $pictureTag->build()->renderedImages->last();
+
+        self::assertSame(600, $processedFile->getProperty('width'));
+        self::assertSame(468, $processedFile->getProperty('height'));
+        self::assertSame(
+            $this->processExpectedFile($fileReference, 600, 'image_test')->getPublicUrl(),
+            $processedFile->getPublicUrl(),
+        );
     }
 
     #[Test]

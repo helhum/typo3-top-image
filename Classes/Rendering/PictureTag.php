@@ -57,6 +57,7 @@ class PictureTag
         }
         $targetFormat = $this->imageVariant->targetFormats === null ? null : ImageFormat::JPG;
         $imageTag = (new ImgTag(source: $fallbackSource, fileReference: $this->fileReference, format: $targetFormat, imageVariant: $this->imageVariant->id))->build();
+        $renderedImages = $renderedImages->merge($imageTag->renderedImages);
         foreach ($this->additionalTagAttributes as $name => $value) {
             $imageTag->addAttribute($name, $value);
         }
